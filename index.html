@@ -47,7 +47,7 @@ main.wide{grid-template-columns:minmax(0,1fr)}
 .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .stage video.mirror{transform:scaleX(-1)}
 @media (max-width:600px){
-  .stage{aspect-ratio:3/4}
+  .stage{aspect-ratio:3/4;max-height:40vh;margin:0 auto}
   header{padding:10px 12px} h1{font-size:16px}
   nav{width:100%} nav button{flex:1;padding:8px 4px;font-size:14px}
   main{padding:12px}
@@ -125,9 +125,9 @@ th{color:var(--muted);font-weight:500;font-size:13px}
   <section class="card" data-panel="register" hidden>
     <h2>얼굴 등록</h2>
     <label for="regName">이름</label>
-    <input id="regName" placeholder="홍길동" style="width:100%">
+    <input id="regName" placeholder="예: 홍길동" style="width:100%">
     <label for="regEmp">사번 (선택)</label>
-    <input id="regEmp" placeholder="A001" style="width:100%">
+    <input id="regEmp" placeholder="예: A001" style="width:100%">
     <div class="row"><button class="btn" id="btnReg">얼굴 등록 (5장 자동 촬영)</button><button class="btn sec" id="btnRegCancel" hidden>취소</button></div>
     <div id="regMsg"></div>
     <p class="muted">정면을 본 상태에서 고개를 아주 살짝씩 움직이면 인식률이 좋아집니다. 화면에는 한 명만 나와야 합니다. 사진은 저장하지 않고 얼굴 특징값(숫자 128개)만 저장합니다.</p>
@@ -170,6 +170,15 @@ th{color:var(--muted);font-weight:500;font-size:13px}
   </section>
 </main>
 
+<div id="errBar" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:99;background:#dc2626;color:#fff;padding:10px 14px;font-size:14px"></div>
+<script>
+/* 화면에 오류 표시 (폰에서 원인 확인용) */
+(function(){
+  function show(m){ var b=document.getElementById('errBar'); b.textContent='⚠️ 오류: '+m+'  (이 문구를 알려주세요)'; b.hidden=false; }
+  window.addEventListener('error', function(e){ show((e.message||'알 수 없는 오류')+(e.lineno?' [줄 '+e.lineno+']':'')); });
+  window.addEventListener('unhandledrejection', function(e){ show(e.reason && e.reason.message ? e.reason.message : String(e.reason)); });
+})();
+</script>
 <script>
 /* =========================================================
    얼굴인식 출석체크 MVP
@@ -185,7 +194,7 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`
 const hms = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const simPct = dist => Math.max(0, Math.round((1 - dist) * 100));
 
 function load(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
@@ -250,7 +259,7 @@ function camErrMsg(e){
     default: return '카메라 오류: ' + (e && (e.name + ' ' + e.message));
   }
 }
-function stopStream(){ (video.srcObject?.getTracks() || []).forEach(t => t.stop()); video.srcObject = null; }
+function stopStream(){ (video.srcObject ? video.srcObject.getTracks() : []).forEach(t => t.stop()); video.srcObject = null; }
 async function toggleCam(){
   if (state.camOn){
     stopStream(); state.camOn = false;
@@ -353,12 +362,17 @@ async function loop(){
 }
 
 /* ---------- 등록 ---------- */
-function regMsg(t, kind){ $('#regMsg').innerHTML = t ? `<div class="msg ${kind || 'info'}">${esc(t)}</div>` : ''; }
+function regMsg(t, kind){ const el = $('#regMsg'); el.innerHTML = t ? `<div class="msg ${kind || 'info'}">${esc(t)}</div>` : ''; if (t && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 async function register(){
   const name = $('#regName').value.trim(), empNo = $('#regEmp').value.trim();
   if (!name) return regMsg('이름을 입력하세요', 'err');
   if (!state.modelsReady) return regMsg('모델이 아직 준비되지 않았습니다', 'err');
-  if (!state.camOn) return regMsg('먼저 카메라를 켜 주세요', 'err');
+  if (!state.camOn){
+    regMsg('카메라를 켜는 중…', 'info');
+    await openCam();
+    if (!state.camOn) return regMsg(state.camError || '카메라를 켤 수 없습니다', 'err');
+    await sleep(800);
+  }
   state.busy = true; state.regCancel = false;
   $('#btnReg').disabled = true; $('#btnRegCancel').hidden = false;
   try {
@@ -429,7 +443,7 @@ async function renderRecords(){
 async function exportCsv(all){
   const date = $('#recDate').value || ymd(new Date());
   const recs = (await Store.listAttendance(all ? null : date)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
   const lines = [['날짜', '이름', '사번', '출근시각', '상태', '유사도(%)', '기기'].map(q).join(',')]
     .concat(recs.map(r => [r.date, r.name, r.empNo, r.time, r.late ? '지각' : '정상', simPct(r.distance), r.device].map(q).join(',')));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });

@@ -1,5 +1,5 @@
 // 오프라인 캐시: 앱 화면은 네트워크 우선, 라이브러리·모델 파일(CDN)은 캐시 우선
-const VERSION = 'v2';
+const VERSION = 'v3';
 const APP_CACHE = 'app-' + VERSION;
 const CDN_CACHE = 'cdn-v1';
 const APP_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
@@ -31,7 +31,8 @@ self.addEventListener('fetch', e => {
   }
 
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then(res => {
+    // no-cache: 매번 서버에 새 버전이 있는지 확인 (업데이트가 바로 반영되도록)
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(APP_CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
