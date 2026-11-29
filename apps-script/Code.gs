@@ -165,10 +165,11 @@ function report_(from, to) {
     const d = str_(ev.date); if (d < from || d > to) return;
     const k = d + '|' + ev.workerId;
     const t = String(ev.ts);
-    const g = byKey[k] || (byKey[k] = { date: d, workerId: String(ev.workerId), name: String(ev.name), jobCode: String(ev.jobCode), first: t, last: t, sites: {} });
+    const g = byKey[k] || (byKey[k] = { date: d, workerId: String(ev.workerId), name: String(ev.name), jobCode: String(ev.jobCode), first: t, last: t, hasOut: false, sites: {} });
     if (t < g.first) g.first = t;
     if (t > g.last) g.last = t;
     if (ev.siteName) g.sites[String(ev.siteName)] = 1;
+    if (String(ev.type) === 'OUT') g.hasOut = true;
   });
   const out = {};
   rows_('Output').forEach(o => {
@@ -187,7 +188,7 @@ function report_(from, to) {
       date: g.date, workerId: g.workerId, name: g.name,
       jobName: jobs[g.jobCode] || (w && String(w.jobName)) || g.jobCode,
       siteName: Object.keys(g.sites).join(', '),
-      firstIn: fmt(g.first), lastOut: hours > 0 ? fmt(g.last) : '',
+      firstIn: fmt(g.first), lastOut: (g.hasOut || g.last !== g.first) ? fmt(g.last) : '',
       hours: hours > 0 ? hours : 0,
       output: o ? o.qty : '', unit: o ? o.unit : '',
       perHour: (o && hours > 0) ? Math.round(o.qty / hours * 100) / 100 : '',

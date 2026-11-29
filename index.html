@@ -339,15 +339,16 @@ function localReport(events){
   const g = {};
   events.forEach(e => {
     const k = e.date + '|' + e.workerId;
-    const x = g[k] || (g[k] = { date: e.date, workerId: e.workerId, name: e.name, jobCode: e.jobCode, first: e.ts, last: e.ts, sites: {} });
+    const x = g[k] || (g[k] = { date: e.date, workerId: e.workerId, name: e.name, jobCode: e.jobCode, first: e.ts, last: e.ts, hasOut: false, sites: {} });
     if (e.ts < x.first) x.first = e.ts; if (e.ts > x.last) x.last = e.ts;
     if (e.siteName) x.sites[e.siteName] = 1;
+    if (e.type === 'OUT') x.hasOut = true;
   });
   return Object.keys(g).sort().map(k => {
     const x = g[k], h = (new Date(x.last) - new Date(x.first)) / 36e5;
     const job = state.jobTypes.find(j => j.code === x.jobCode);
     return { date: x.date, workerId: x.workerId, name: x.name, jobName: job ? job.name : x.jobCode, siteName: Object.keys(x.sites).join(', '),
-      firstIn: hms(new Date(x.first)).slice(0,5), lastOut: h > 0 ? hms(new Date(x.last)).slice(0,5) : '', hours: h > 0 ? Math.round(h * 100) / 100 : 0, output: '', unit: '', perHour: '' };
+      firstIn: hms(new Date(x.first)).slice(0,5), lastOut: (x.hasOut || x.last !== x.first) ? hms(new Date(x.last)).slice(0,5) : '', hours: h > 0 ? Math.round(h * 100) / 100 : 0, output: '', unit: '', perHour: '' };
   });
 }
 
@@ -684,7 +685,7 @@ function renderReport(){
   $('#repBody').innerHTML = rows.length ? rows.map(r =>
     `<tr><td>${esc(r.date)}</td><td><b>${esc(r.name)}</b></td><td class="muted">${esc(r.jobName)}</td><td class="muted">${esc(r.siteName || '-')}</td>
      <td>${esc(r.firstIn)}${r.firstIn > cfg.startTime ? ' <span class="pill warn">지각</span>' : ''}</td>
-     <td>${r.lastOut ? esc(r.lastOut) + (r.lastOut < cfg.endTime ? ' <span class="pill warn">조퇴</span>' : '') : (r.date < ymd(new Date()) ? '<span class="pill err">퇴근 누락</span>' : '<span class="pill info">근무 중</span>')}</td><td class="num">${r.hours ? fmtH(r.hours) : '-'}</td>
+     <td>${r.lastOut ? esc(r.lastOut) + (r.lastOut < cfg.endTime ? ' <span class="pill warn">조퇴</span>' : '') : (r.date < ymd(new Date()) ? '<span class="pill err">퇴근 누락</span>' : '<span class="pill info">근무 중</span>')}</td><td class="num">${r.lastOut ? fmtH(+r.hours || 0) : '-'}</td>
      <td class="num">${r.output !== '' && r.output != null ? esc(r.output) + ' ' + esc(r.unit || '') : '-'}</td><td class="num">${r.perHour !== '' && r.perHour != null ? esc(r.perHour) : '-'}</td></tr>`
   ).join('') : '<tr><td colspan="9" class="muted">기록이 없습니다</td></tr>';
 }
