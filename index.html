@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>얼굴인식 출석체크</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="출석체크">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --text:#1b1f24; --muted:#6b7280; --line:#e5e7eb;
+  --accent:#2563eb; --accent-text:#ffffff; --ok:#16a34a; --warn:#d97706; --err:#dc2626;
+  --ok-bg:#dcfce7; --warn-bg:#fef3c7; --err-bg:#fee2e2; --info-bg:#dbeafe;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0a6; --line:#2a2f37;
+    --accent:#4f8cff; --ok:#22c55e; --warn:#f59e0b; --err:#f87171;
+    --ok-bg:#12321f; --warn-bg:#3a2a0b; --err-bg:#3b1414; --info-bg:#132544;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0a6; --line:#2a2f37;
+  --accent:#4f8cff; --ok:#22c55e; --warn:#f59e0b; --err:#f87171;
+  --ok-bg:#12321f; --warn-bg:#3a2a0b; --err-bg:#3b1414; --info-bg:#132544;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{font-size:18px;margin:0}
+.badge{font-size:11px;background:var(--info-bg);color:var(--accent);padding:2px 6px;border-radius:6px;margin-left:6px;vertical-align:middle}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:transparent;color:var(--muted);border:1px solid transparent;padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.active{background:var(--info-bg);color:var(--accent);font-weight:600}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+main.wide{grid-template-columns:minmax(0,1fr)}
+@media (max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:16px;margin:0 0 12px}
+.stage{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stage video.mirror{transform:scaleX(-1)}
+@media (max-width:600px){
+  .stage{aspect-ratio:3/4}
+  header{padding:10px 12px} h1{font-size:16px}
+  nav{width:100%} nav button{flex:1;padding:8px 4px;font-size:14px}
+  main{padding:12px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+header{padding-top:max(12px, env(safe-area-inset-top))}
+.placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa0a6;text-align:center;padding:16px}
+.banner{position:absolute;left:12px;right:12px;bottom:12px;padding:12px 14px;border-radius:10px;font-weight:600;font-size:17px;text-align:center}
+.banner.ok{background:var(--ok-bg);color:var(--ok)} .banner.warn{background:var(--warn-bg);color:var(--warn)} .banner.info{background:var(--info-bg);color:var(--accent)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button.btn{background:var(--accent);color:var(--accent-text);border:0;padding:9px 14px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+button.btn.sec{background:transparent;color:var(--text);border:1px solid var(--line)}
+button.btn.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
+button.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+.muted{color:var(--muted);font-size:13px}
+.msg{margin-top:10px;padding:8px 10px;border-radius:8px;font-size:14px}
+.msg.ok{background:var(--ok-bg);color:var(--ok)} .msg.warn{background:var(--warn-bg);color:var(--warn)} .msg.err{background:var(--err-bg);color:var(--err)} .msg.info{background:var(--info-bg);color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:500;font-size:13px}
+.tablewrap{overflow-x:auto}
+.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px}
+.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.err{background:var(--err-bg);color:var(--err)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px}
+.stat b{display:block;font-size:22px}
+.stat span{font-size:12px;color:var(--muted)}
+.diag li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.diag ul{list-style:none;margin:0;padding:0}
+.diag .ic{width:22px;flex:none}
+.diag .d{color:var(--muted);font-size:13px;word-break:break-all}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+[hidden]{display:none!important}
+</style>
+<!-- 얼굴인식 라이브러리 (TensorFlow.js 포함). Foundry 이식 시 npm 패키지 @vladmandic/face-api 로 번들링 -->
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+</head>
+<body>
+<header>
+  <h1>얼굴인식 출석체크<span class="badge">MVP</span></h1>
+  <nav id="tabs">
+    <button data-tab="checkin" class="active">출석체크</button>
+    <button data-tab="register">얼굴등록</button>
+    <button data-tab="records">출근기록</button>
+    <button data-tab="diag">진단·설정</button>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="card" id="camCard">
+    <div class="stage">
+      <video id="video" class="mirror" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
+      <div class="placeholder" id="camMsg">카메라가 꺼져 있습니다.<br>아래 [카메라 켜기]를 눌러 주세요.</div>
+      <div class="banner" id="banner" hidden></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnCam">카메라 켜기</button>
+      <button class="btn sec" id="btnFlip" hidden>전/후면 전환</button>
+      <span class="muted" id="status">모델 로딩 중…</span>
+    </div>
+  </section>
+
+  <!-- 출석체크 -->
+  <section class="card" data-panel="checkin">
+    <h2>오늘 출근 현황 <span class="muted" id="todayCount"></span></h2>
+    <p class="muted" style="margin-top:-6px">카메라 앞에 서면 자동으로 출근이 기록됩니다. 하루에 한 번(첫 인식)만 기록됩니다.</p>
+    <ul class="list" id="todayList"></ul>
+  </section>
+
+  <!-- 얼굴등록 -->
+  <section class="card" data-panel="register" hidden>
+    <h2>얼굴 등록</h2>
+    <label for="regName">이름</label>
+    <input id="regName" placeholder="홍길동" style="width:100%">
+    <label for="regEmp">사번 (선택)</label>
+    <input id="regEmp" placeholder="A001" style="width:100%">
+    <div class="row"><button class="btn" id="btnReg">얼굴 등록 (5장 자동 촬영)</button><button class="btn sec" id="btnRegCancel" hidden>취소</button></div>
+    <div id="regMsg"></div>
+    <p class="muted">정면을 본 상태에서 고개를 아주 살짝씩 움직이면 인식률이 좋아집니다. 화면에는 한 명만 나와야 합니다. 사진은 저장하지 않고 얼굴 특징값(숫자 128개)만 저장합니다.</p>
+    <h2 style="margin-top:18px">등록된 인원 <span class="muted" id="peopleCount"></span></h2>
+    <ul class="list" id="peopleList"></ul>
+  </section>
+
+  <!-- 출근기록 -->
+  <section class="card" data-panel="records" hidden>
+    <h2>출근 기록</h2>
+    <div class="row" style="margin-top:0;margin-bottom:12px">
+      <input type="date" id="recDate">
+      <button class="btn sec" id="btnCsvDay">CSV (이 날짜)</button>
+      <button class="btn sec" id="btnCsvAll">CSV (전체)</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>이름</th><th>사번</th><th>출근시각</th><th>상태</th><th>유사도</th><th>기기</th><th></th></tr></thead>
+      <tbody id="recBody"></tbody>
+    </table></div>
+  </section>
+
+  <!-- 진단·설정 -->
+  <section class="card diag" data-panel="diag" hidden>
+    <h2>환경 진단</h2>
+    <p class="muted" style="margin-top:-6px">Prisma Browser 등 사용할 브라우저에서 이 화면을 열고 카메라를 켠 뒤 확인하세요.</p>
+    <ul id="diagList"></ul>
+    <div class="row"><button class="btn sec" id="btnCopyDiag">진단 결과 복사</button><span class="muted" id="copyMsg"></span></div>
+
+    <h2 style="margin-top:24px">설정</h2>
+    <label for="cfgThr">인식 기준값: <b id="thrVal"></b> <span>(낮을수록 엄격 · 권장 0.45~0.55)</span></label>
+    <input type="range" id="cfgThr" min="0.3" max="0.7" step="0.01" style="width:100%">
+    <label for="cfgStart">출근 기준시각 (이후는 지각)</label>
+    <input type="time" id="cfgStart">
+    <label for="cfgFrames">연속 인식 프레임 수 (오인식 방지)</label>
+    <input type="number" id="cfgFrames" min="1" max="10">
+    <label for="cfgDevice">기기 이름</label>
+    <input id="cfgDevice" placeholder="1층 로비 태블릿">
+    <div class="row"><button class="btn danger" id="btnReset">모든 데이터 삭제</button></div>
+  </section>
+</main>
+
+<script>
+/* =========================================================
+   얼굴인식 출석체크 MVP
+   구조: UI ── 인식엔진(face-api) ── Store(저장 계층)
+   Foundry 이식 시 Store 객체만 OSDK 호출로 교체하면 됩니다.
+   ========================================================= */
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+const SAMPLES = 5;
+
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hms = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const simPct = dist => Math.max(0, Math.round((1 - dist) * 100));
+
+function load(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
+function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e){ alert('저장 실패: ' + e.message); return false; } }
+
+/* ---------- 저장 계층 (Foundry 이식 지점) ----------
+   Person            { id, name, empNo, descriptors: number[][], createdAt }
+   AttendanceRecord  { id, personId, name, empNo, date, time, ts, distance, late, device }
+   → Foundry: Person / AttendanceEvent 오브젝트 + registerFace / logAttendance 액션 */
+const Store = {
+  async listPeople(){ return load('fa_people', []); },
+  async savePerson(p){ const a = load('fa_people', []); const i = a.findIndex(x => x.id === p.id); if (i >= 0) a[i] = p; else a.push(p); save('fa_people', a); },
+  async deletePerson(id){ save('fa_people', load('fa_people', []).filter(x => x.id !== id)); },
+  async addAttendance(r){ const a = load('fa_att', []); a.push(r); save('fa_att', a); },
+  async deleteAttendance(id){ save('fa_att', load('fa_att', []).filter(x => x.id !== id)); },
+  async listAttendance(date){ return load('fa_att', []).filter(r => !date || r.date === date); },
+  async resetAll(){ try { localStorage.removeItem('fa_people'); localStorage.removeItem('fa_att'); } catch(e){} },
+};
+
+const cfg = Object.assign({ threshold: 0.5, startTime: '09:00', stableFrames: 3, deviceName: '기기-1' }, load('fa_cfg', {}));
+const saveCfg = () => save('fa_cfg', cfg);
+
+const state = { facing: 'user', tab: 'checkin', modelsReady: false, modelError: null, modelLoadMs: null, camOn: false, camError: null, people: [], busy: false, infer: [] };
+const video = $('#video'), overlay = $('#overlay'), ctx = overlay.getContext('2d');
+
+/* ---------- 모델 ---------- */
+let detOptions = null;
+async function initModels(){
+  try {
+    if (typeof faceapi === 'undefined') throw new Error('face-api 라이브러리를 불러오지 못했습니다 (외부 CDN 차단 가능성)');
+    const ok = await faceapi.tf.setBackend('webgl').catch(() => false);
+    if (!ok) await faceapi.tf.setBackend('cpu');
+    await faceapi.tf.ready();
+    const t0 = performance.now();
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+      faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+    ]);
+    state.modelLoadMs = Math.round(performance.now() - t0);
+    detOptions = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+    state.modelsReady = true;
+    setStatus(`모델 준비 완료 · ${state.modelLoadMs}ms · ${faceapi.tf.getBackend()}`);
+  } catch(e){
+    state.modelError = e.message || String(e);
+    setStatus('모델 로딩 실패: ' + state.modelError, true);
+  }
+  renderDiag();
+}
+const detect = () => faceapi.detectAllFaces(video, detOptions).withFaceLandmarks().withFaceDescriptors();
+
+function setStatus(t, err){ const s = $('#status'); s.textContent = t; s.style.color = err ? 'var(--err)' : ''; }
+
+/* ---------- 카메라 ---------- */
+function camErrMsg(e){
+  switch (e && e.name){
+    case 'NotAllowedError': return '카메라 권한이 거부되었습니다 (브라우저 설정 또는 관리자 정책 확인)';
+    case 'NotFoundError': return '카메라 장치를 찾을 수 없습니다';
+    case 'NotReadableError': return '다른 프로그램이 카메라를 사용 중입니다';
+    case 'SecurityError': return '보안 정책으로 카메라가 차단되었습니다';
+    case 'OverconstrainedError': return '요청한 카메라 설정을 지원하지 않습니다';
+    default: return '카메라 오류: ' + (e && (e.name + ' ' + e.message));
+  }
+}
+function stopStream(){ (video.srcObject?.getTracks() || []).forEach(t => t.stop()); video.srcObject = null; }
+async function toggleCam(){
+  if (state.camOn){
+    stopStream(); state.camOn = false;
+    $('#camMsg').hidden = false; $('#camMsg').textContent = '카메라가 꺼져 있습니다.';
+    $('#btnCam').textContent = '카메라 켜기'; $('#btnFlip').hidden = true; clearOverlay(); renderDiag(); return;
+  }
+  await openCam();
+}
+async function openCam(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    state.camError = '이 브라우저(또는 HTTPS가 아닌 주소)에서는 카메라 API를 쓸 수 없습니다';
+  } else {
+    try {
+      stopStream(); // 일부 폰은 카메라 두 개를 동시에 못 열어서 먼저 닫음
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: state.facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      video.srcObject = stream; await video.play();
+      video.classList.toggle('mirror', state.facing === 'user');
+      state.camOn = true; state.camError = null;
+      $('#camMsg').hidden = true; $('#btnCam').textContent = '카메라 끄기'; $('#btnFlip').hidden = false;
+    } catch(e){ state.camError = camErrMsg(e); state.camOn = false; $('#btnCam').textContent = '카메라 켜기'; $('#btnFlip').hidden = true; }
+  }
+  if (state.camError){ $('#camMsg').hidden = false; $('#camMsg').textContent = '⚠️ ' + state.camError; }
+  renderDiag();
+}
+video.addEventListener('loadedmetadata', () => { overlay.width = video.videoWidth; overlay.height = video.videoHeight; });
+
+/* ---------- 그리기 ---------- */
+const COLORS = { ok: '#22c55e', warn: '#f59e0b', neutral: '#60a5fa' };
+function clearOverlay(){ ctx.clearRect(0, 0, overlay.width, overlay.height); }
+function drawFaces(items){
+  clearOverlay();
+  for (const it of items){
+    const b = it.box, x = state.facing === 'user' ? overlay.width - b.x - b.width : b.x; // 전면 카메라는 거울 모드 보정
+    ctx.lineWidth = 3; ctx.strokeStyle = COLORS[it.color]; ctx.strokeRect(x, b.y, b.width, b.height);
+    if (it.label){
+      ctx.font = '600 18px sans-serif';
+      const w = ctx.measureText(it.label).width + 12;
+      ctx.fillStyle = COLORS[it.color]; ctx.fillRect(x, b.y - 26, w, 26);
+      ctx.fillStyle = '#000'; ctx.fillText(it.label, x + 6, b.y - 7);
+    }
+  }
+}
+let bannerTimer = null;
+function showBanner(text, kind){
+  const el = $('#banner'); el.textContent = text; el.className = 'banner ' + kind; el.hidden = false;
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.hidden = true, 4000);
+}
+
+/* ---------- 매칭 ---------- */
+function bestMatch(desc){
+  let best = null;
+  for (const p of state.people) for (const d of p.descriptors){
+    const dist = faceapi.euclideanDistance(desc, d);
+    if (!best || dist < best.distance) best = { person: p, distance: dist };
+  }
+  return best;
+}
+
+/* ---------- 출석체크 ---------- */
+let streak = { key: null, n: 0 };
+const cooldown = new Map();
+function handleCheckin(res){
+  const faces = res.map(r => { const m = bestMatch(r.descriptor); return { r, m: (m && m.distance < cfg.threshold) ? m : null }; });
+  drawFaces(faces.map(f => ({ box: f.r.detection.box, label: f.m ? `${f.m.person.name} ${simPct(f.m.distance)}%` : '미등록', color: f.m ? 'ok' : 'warn' })));
+  if (!faces.length){ streak = { key: null, n: 0 }; return; }
+  const area = f => f.r.detection.box.width * f.r.detection.box.height;
+  const main = faces.reduce((a, b) => area(b) > area(a) ? b : a);
+  const key = main.m ? main.m.person.id : 'unknown';
+  streak = streak.key === key ? { key, n: streak.n + 1 } : { key, n: 1 };
+  if (streak.n < cfg.stableFrames) return;
+  const now = Date.now();
+  if (now - (cooldown.get(key) || 0) < 5000) return;
+  cooldown.set(key, now);
+  if (key === 'unknown'){ showBanner('등록되지 않은 얼굴입니다', 'warn'); return; }
+  doCheckin(main.m.person, main.m.distance);
+}
+async function doCheckin(p, dist){
+  const now = new Date(), date = ymd(now);
+  const ex = (await Store.listAttendance(date)).find(r => r.personId === p.id);
+  if (ex){ showBanner(`${p.name}님은 이미 ${ex.time.slice(0,5)}에 출근 처리되었습니다`, 'info'); return; }
+  const time = hms(now), late = time.slice(0,5) > cfg.startTime;
+  await Store.addAttendance({ id: uid(), personId: p.id, name: p.name, empNo: p.empNo || '', date, time, ts: now.toISOString(), distance: +dist.toFixed(4), late, device: cfg.deviceName });
+  showBanner(`✅ ${p.name}님 출근 ${time.slice(0,5)}${late ? ' (지각)' : ''}`, late ? 'warn' : 'ok');
+  renderToday();
+}
+
+/* ---------- 인식 루프 ---------- */
+async function loop(){
+  try {
+    const active = state.tab === 'checkin' || state.tab === 'register';
+    if (state.camOn && state.modelsReady && !state.busy && active && video.readyState >= 2){
+      const t0 = performance.now();
+      const res = await detect();
+      state.infer.push(performance.now() - t0); if (state.infer.length > 20) state.infer.shift();
+      if (state.tab === 'checkin') handleCheckin(res);
+      else drawFaces(res.map(r => ({ box: r.detection.box, label: '', color: 'neutral' })));
+    } else if (!state.busy) clearOverlay();
+  } catch(e){ console.error(e); }
+  setTimeout(loop, 150);
+}
+
+/* ---------- 등록 ---------- */
+function regMsg(t, kind){ $('#regMsg').innerHTML = t ? `<div class="msg ${kind || 'info'}">${esc(t)}</div>` : ''; }
+async function register(){
+  const name = $('#regName').value.trim(), empNo = $('#regEmp').value.trim();
+  if (!name) return regMsg('이름을 입력하세요', 'err');
+  if (!state.modelsReady) return regMsg('모델이 아직 준비되지 않았습니다', 'err');
+  if (!state.camOn) return regMsg('먼저 카메라를 켜 주세요', 'err');
+  state.busy = true; state.regCancel = false;
+  $('#btnReg').disabled = true; $('#btnRegCancel').hidden = false;
+  try {
+    const samples = []; let fails = 0, tries = 0;
+    regMsg(`촬영 준비 중… 카메라를 정면으로 봐 주세요`, 'info');
+    while (samples.length < SAMPLES && fails < 30){
+      if (state.regCancel) return regMsg('등록을 취소했습니다', 'warn');
+      if (video.paused || video.readyState < 2) throw new Error('카메라 영상이 멈춰 있습니다. 카메라를 껐다 켜 주세요');
+      tries++;
+      // 한 번의 인식이 8초 넘게 걸리면 멈춘 것으로 판단
+      const res = await Promise.race([detect(), sleep(8000).then(() => { throw new Error('얼굴 인식이 응답하지 않습니다 (8초 초과)'); })]);
+      drawFaces(res.map(r => ({ box: r.detection.box, label: '', color: res.length === 1 ? 'ok' : 'warn' })));
+      if (res.length === 1){
+        samples.push(Array.from(res[0].descriptor, v => +v.toFixed(5)));
+        regMsg(`촬영 중… ${samples.length}/${SAMPLES} (시도 ${tries}회)`, 'info');
+        await sleep(350);
+      } else {
+        fails++;
+        regMsg(`${res.length ? `얼굴이 ${res.length}개 보입니다. 한 명만 나오게 해 주세요` : '얼굴이 보이지 않습니다. 밝은 곳에서 정면을 봐 주세요'} (촬영 ${samples.length}/${SAMPLES} · 실패 ${fails}/30)`, 'warn');
+        await sleep(250);
+      }
+    }
+    if (samples.length < SAMPLES) return regMsg('등록 실패: 얼굴을 충분히 촬영하지 못했습니다. 조명과 거리를 바꿔 다시 시도해 주세요', 'err');
+    regMsg('촬영 완료, 저장 중…', 'info');
+    let dup = null;
+    for (const s of samples){ const m = bestMatch(s); if (m && m.distance < cfg.threshold && (!dup || m.distance < dup.distance)) dup = m; }
+    if (dup && !confirm(`이미 등록된 "${dup.person.name}"님과 비슷한 얼굴입니다 (유사도 ${simPct(dup.distance)}%). 그래도 새로 등록할까요?`))
+      return regMsg('등록을 취소했습니다', 'warn');
+    await Store.savePerson({ id: uid(), name, empNo, descriptors: samples, createdAt: new Date().toISOString() });
+    state.people = await Store.listPeople();
+    $('#regName').value = ''; $('#regEmp').value = '';
+    regMsg(`✅ ${name}님 등록 완료`, 'ok');
+    renderPeople();
+  } catch(e){
+    console.error(e);
+    regMsg('오류: ' + (e && e.message ? e.message : e), 'err');
+  } finally { state.busy = false; $('#btnReg').disabled = false; $('#btnRegCancel').hidden = true; }
+}
+
+/* ---------- 렌더링 ---------- */
+async function renderToday(){
+  const recs = (await Store.listAttendance(ymd(new Date()))).sort((a, b) => b.time.localeCompare(a.time));
+  $('#todayCount').textContent = `${recs.length} / ${state.people.length}명`;
+  $('#todayList').innerHTML = recs.length ? recs.map(r =>
+    `<li><span><b>${esc(r.name)}</b> <span class="muted">${esc(r.empNo)}</span></span><span>${r.time.slice(0,5)} <span class="pill ${r.late ? 'warn' : 'ok'}">${r.late ? '지각' : '정상'}</span></span></li>`
+  ).join('') : `<li class="muted">${state.people.length ? '아직 출근 기록이 없습니다' : '먼저 [얼굴등록] 탭에서 인원을 등록하세요'}</li>`;
+}
+function renderPeople(){
+  $('#peopleCount').textContent = `${state.people.length}명`;
+  $('#peopleList').innerHTML = state.people.length ? state.people.map(p =>
+    `<li><span><b>${esc(p.name)}</b> <span class="muted">${esc(p.empNo)} · ${p.descriptors.length}장</span></span><button class="btn danger" data-del="${esc(p.id)}">삭제</button></li>`
+  ).join('') : '<li class="muted">등록된 인원이 없습니다</li>';
+}
+async function renderRecords(){
+  const date = $('#recDate').value || ymd(new Date());
+  const recs = (await Store.listAttendance(date)).sort((a, b) => a.time.localeCompare(b.time));
+  const attended = new Set(recs.map(r => r.personId));
+  const absent = state.people.filter(p => !attended.has(p.id));
+  const late = recs.filter(r => r.late).length;
+  $('#stats').innerHTML = [['등록', state.people.length], ['출근', recs.length], ['지각', late], ['미출근', absent.length]]
+    .map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+  $('#recBody').innerHTML = recs.map(r =>
+    `<tr><td>${esc(r.name)}</td><td>${esc(r.empNo)}</td><td>${r.time}</td><td><span class="pill ${r.late ? 'warn' : 'ok'}">${r.late ? '지각' : '정상'}</span></td><td>${simPct(r.distance)}%</td><td class="muted">${esc(r.device)}</td><td><button class="btn danger" data-delrec="${esc(r.id)}">삭제</button></td></tr>`
+  ).join('') + absent.map(p =>
+    `<tr><td>${esc(p.name)}</td><td>${esc(p.empNo)}</td><td class="muted">-</td><td><span class="pill err">미출근</span></td><td></td><td></td><td></td></tr>`
+  ).join('') || '<tr><td colspan="7" class="muted">기록이 없습니다</td></tr>';
+}
+async function exportCsv(all){
+  const date = $('#recDate').value || ymd(new Date());
+  const recs = (await Store.listAttendance(all ? null : date)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['날짜', '이름', '사번', '출근시각', '상태', '유사도(%)', '기기'].map(q).join(',')]
+    .concat(recs.map(r => [r.date, r.name, r.empNo, r.time, r.late ? '지각' : '정상', simPct(r.distance), r.device].map(q).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = all ? '출근기록_전체.csv' : `출근기록_${date}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- 진단 ---------- */
+const hasWebGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch(e){ return false; } })();
+const hasStorage = (() => { try { localStorage.setItem('fa_t', '1'); localStorage.removeItem('fa_t'); return true; } catch(e){ return false; } })();
+function diagItems(){
+  const avg = state.infer.length ? Math.round(state.infer.reduce((a, b) => a + b, 0) / state.infer.length) : null;
+  const backend = (typeof faceapi !== 'undefined' && state.modelsReady) ? faceapi.tf.getBackend() : null;
+  return [
+    ['보안 컨텍스트 (HTTPS)', window.isSecureContext, window.isSecureContext ? location.protocol : 'HTTPS가 아니면 카메라를 쓸 수 없습니다'],
+    ['카메라 API', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), ''],
+    ['카메라 연결', state.camOn ? true : (state.camError ? false : null), state.camOn ? `${video.videoWidth}×${video.videoHeight}` : (state.camError || '[카메라 켜기]를 눌러 확인')],
+    ['WebGL (GPU 가속)', hasWebGL, hasWebGL ? '' : '없으면 인식이 매우 느립니다'],
+    ['WebAssembly', typeof WebAssembly === 'object', ''],
+    ['얼굴인식 라이브러리', typeof faceapi !== 'undefined', typeof faceapi !== 'undefined' ? 'face-api ' + (faceapi.version || '') : 'CDN 차단 가능성'],
+    ['모델 로딩', state.modelsReady ? true : (state.modelError ? false : null), state.modelsReady ? `${state.modelLoadMs}ms` : (state.modelError || '로딩 중…')],
+    ['연산 백엔드', backend ? backend === 'webgl' : null, backend || '-'],
+    ['인식 속도', avg == null ? null : avg < 400, avg == null ? '카메라를 켜고 출석체크 탭에서 측정' : `평균 ${avg}ms / 프레임`],
+    ['로컬 저장소', hasStorage, hasStorage ? '' : '저장이 차단되어 새로고침 시 데이터가 사라집니다'],
+    ['브라우저', null, navigator.userAgent],
+  ];
+}
+function renderDiag(){
+  $('#diagList').innerHTML = diagItems().map(([k, ok, d]) =>
+    `<li><span class="ic">${ok === true ? '✅' : ok === false ? '❌' : '⚪'}</span><span><b>${esc(k)}</b><div class="d">${esc(d)}</div></span></li>`).join('');
+}
+async function copyDiag(){
+  const text = diagItems().map(([k, ok, d]) => `${ok === true ? 'OK ' : ok === false ? 'NG ' : '-- '} ${k}: ${d}`).join('\n');
+  try { await navigator.clipboard.writeText(text); $('#copyMsg').textContent = '복사됨'; }
+  catch(e){ prompt('아래 내용을 복사하세요', text); }
+}
+
+/* ---------- 탭/이벤트 ---------- */
+function setTab(t){
+  state.tab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== t);
+  const camTab = t === 'checkin' || t === 'register';
+  $('#camCard').hidden = !camTab; $('#main').classList.toggle('wide', !camTab);
+  streak = { key: null, n: 0 };
+  if (t === 'checkin') renderToday();
+  if (t === 'register') renderPeople();
+  if (t === 'records') renderRecords();
+  if (t === 'diag') renderDiag();
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+$('#btnCam').addEventListener('click', toggleCam);
+$('#btnFlip').addEventListener('click', async () => {
+  if (state.busy) return;
+  state.facing = state.facing === 'user' ? 'environment' : 'user';
+  await openCam();
+});
+$('#btnReg').addEventListener('click', register);
+$('#btnRegCancel').addEventListener('click', () => { state.regCancel = true; });
+$('#peopleList').addEventListener('click', async e => {
+  const id = e.target.dataset.del; if (!id) return;
+  const p = state.people.find(x => x.id === id);
+  if (!confirm(`${p ? p.name : ''}님의 얼굴 정보를 삭제할까요? (출근 기록은 유지됩니다)`)) return;
+  await Store.deletePerson(id); state.people = await Store.listPeople(); renderPeople();
+});
+$('#recBody').addEventListener('click', async e => {
+  const id = e.target.dataset.delrec; if (!id || !confirm('이 출근 기록을 삭제할까요?')) return;
+  await Store.deleteAttendance(id); renderRecords();
+});
+$('#recDate').addEventListener('change', renderRecords);
+$('#btnCsvDay').addEventListener('click', () => exportCsv(false));
+$('#btnCsvAll').addEventListener('click', () => exportCsv(true));
+$('#btnCopyDiag').addEventListener('click', copyDiag);
+$('#btnReset').addEventListener('click', async () => {
+  if (!confirm('등록된 얼굴과 출근 기록을 모두 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+  await Store.resetAll(); state.people = []; renderPeople(); renderToday(); alert('삭제되었습니다');
+});
+// 설정
+$('#cfgThr').value = cfg.threshold; $('#thrVal').textContent = cfg.threshold;
+$('#cfgStart').value = cfg.startTime; $('#cfgFrames').value = cfg.stableFrames; $('#cfgDevice').value = cfg.deviceName;
+$('#cfgThr').addEventListener('input', e => { cfg.threshold = +e.target.value; $('#thrVal').textContent = cfg.threshold.toFixed(2); saveCfg(); });
+$('#cfgStart').addEventListener('change', e => { cfg.startTime = e.target.value || '09:00'; saveCfg(); });
+$('#cfgFrames').addEventListener('change', e => { cfg.stableFrames = Math.min(10, Math.max(1, +e.target.value || 3)); e.target.value = cfg.stableFrames; saveCfg(); });
+$('#cfgDevice').addEventListener('change', e => { cfg.deviceName = e.target.value.trim() || '기기-1'; saveCfg(); });
+setInterval(() => { if (state.tab === 'diag') renderDiag(); }, 1000);
+
+/* ---------- 시작 ---------- */
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW 등록 실패', e));
+}
+(async () => {
+  $('#recDate').value = ymd(new Date());
+  state.people = await Store.listPeople();
+  renderToday(); renderPeople(); renderDiag();
+  initModels();
+  loop();
+})();
+</script>
+</body>
+</html>
