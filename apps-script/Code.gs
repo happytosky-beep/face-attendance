@@ -51,9 +51,11 @@ function setup() {
 
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('API_KEY')) props.setProperty('API_KEY', Utilities.getUuid().slice(0, 8));
+  if (!props.getProperty('ADMIN_PIN')) props.setProperty('ADMIN_PIN', String(Math.floor(100000 + Math.random() * 900000)));
   const sheet1 = ss.getSheetByName('Sheet1') || ss.getSheetByName('시트1');
   if (sheet1 && sheet1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sheet1);
   Logger.log('설치 완료. 앱 설정에 넣을 API 키: ' + props.getProperty('API_KEY'));
+  Logger.log('기지 관리용 관리자 PIN: ' + props.getProperty('ADMIN_PIN'));
 }
 
 /* ---------- HTTP ---------- */
@@ -74,6 +76,8 @@ function handle_(p) {
       case 'deactivateWorker': return json_(deactivateWorker_(p.workerId));
       case 'logEvents':      return json_(logEvents_(p.events || []));
       case 'report':         return json_(report_(p.from, p.to));
+      case 'saveSite':       return json_(saveSite_(p));
+      case 'deactivateSite': return json_(deactivateSite_(p));
       default:               return json_({ ok: false, error: '알 수 없는 action: ' + p.action });
     }
   } catch (err) {
@@ -130,6 +134,43 @@ function deactivateWorker_(id) {
   if (!found) return { ok: false, error: '작업자를 찾을 수 없습니다' };
   sh.getRange(found.getRow(), SHEETS.Workers.indexOf('active') + 1).setValue(false);
   sh.getRange(found.getRow(), SHEETS.Workers.indexOf('descriptors') + 1).setValue('[]'); // 얼굴 데이터 파기
+  return { ok: true };
+}
+
+/* ---------- 기지 관리 (관리자 PIN 필요) ---------- */
+function checkAdmin_(p) {
+  const pin = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
+  if (!pin) throw new Error('관리자 PIN이 없습니다. Apps Script에서 setup을 다시 실행하세요');
+  if (String(p.pin || '') !== pin) throw new Error('관리자 PIN이 올바르지 않습니다');
+}
+function saveSite_(p) {
+  checkAdmin_(p);
+  const s = p.site || {};
+  const name = String(s.name || '').trim(), lat = Number(s.lat), lng = Number(s.lng), r = Math.round(Number(s.radiusM) || 500);
+  if (!name) return { ok: false, error: '기지 이름이 필요합니다' };
+  if (!(lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) || (lat === 0 && lng === 0)) return { ok: false, error: '좌표가 올바르지 않습니다' };
+  if (r < 20 || r > 20000) return { ok: false, error: '반경은 20~20000m 사이여야 합니다' };
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = sheet_('Sites');
+    let row = 0;
+    if (s.siteId) {
+      const f = sh.getRange('A:A').createTextFinder(String(s.siteId)).matchEntireCell(true).findNext();
+      if (f) row = f.getRow();
+    }
+    const id = row ? String(s.siteId) : 'S' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss');
+    const values = [[id, name, lat, lng, r, true]];
+    if (row) sh.getRange(row, 1, 1, 6).setValues(values);
+    else sh.getRange(sh.getLastRow() + 1, 1, 1, 6).setValues(values);
+    return { ok: true, siteId: id, updated: !!row };
+  } finally { lock.releaseLock(); }
+}
+function deactivateSite_(p) {
+  checkAdmin_(p);
+  const sh = sheet_('Sites');
+  const f = sh.getRange('A:A').createTextFinder(String(p.siteId || '')).matchEntireCell(true).findNext();
+  if (!f || f.getRow() === 1) return { ok: false, error: '기지를 찾을 수 없습니다' };
+  sh.getRange(f.getRow(), SHEETS.Sites.indexOf('active') + 1).setValue(false);
   return { ok: true };
 }
 

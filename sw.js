@@ -1,5 +1,5 @@
 // 오프라인 캐시: 앱 화면은 네트워크 우선, 라이브러리·모델 파일(CDN)은 캐시 우선
-const VERSION = 'v5';
+const VERSION = 'v6';
 const APP_CACHE = 'app-' + VERSION;
 const CDN_CACHE = 'cdn-v1';
 const APP_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
